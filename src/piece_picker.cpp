@@ -256,7 +256,7 @@ namespace libtorrent::aux {
 		TORRENT_ASSERT(downloading_iter == m_downloads[download_state].end()
 			|| downloading_iter->index != piece);
 		TORRENT_ASSERT(block_index >= 0);
-		TORRENT_ASSERT(block_index < std::numeric_limits<std::uint16_t>::max());
+		TORRENT_ASSERT(block_index < max_downloading_pieces);
 		ret.info_idx = std::uint16_t(block_index);
 		TORRENT_ASSERT(int(ret.info_idx) * blocks_per_piece()
 			+ blocks_per_piece() <= int(m_block_info.size()));
@@ -343,6 +343,11 @@ namespace libtorrent::aux {
 	{
 		return std::accumulate(m_downloads.begin(), m_downloads.end(), 0
 			, [](int const acc, aux::vector<downloading_piece> const& q) { return acc + int(q.size()); });
+	}
+
+	bool piece_picker::has_download_slot(piece_index_t const piece) const
+	{
+		return is_downloading(piece) || get_download_queue_size() < max_downloading_pieces;
 	}
 
 	void piece_picker::get_download_queue_sizes(int* partial
@@ -3225,6 +3230,9 @@ get_out:
 		piece_pos& p = m_piece_map[block.piece_index];
 		if (p.download_queue() == piece_pos::piece_open)
 		{
+			if (get_download_queue_size() >= max_downloading_pieces)
+				return false;
+
 #ifdef TORRENT_EXPENSIVE_INVARIANT_CHECKS
 			INVARIANT_CHECK;
 #endif
@@ -3386,6 +3394,8 @@ get_out:
 		{
 			// if we already have this piece, just ignore this
 			if (have_piece(block.piece_index)) return false;
+			if (get_download_queue_size() >= max_downloading_pieces)
+				return false;
 
 			int const prio = p.priority(this);
 			TORRENT_ASSERT(prio < int(m_priority_boundaries.size())
@@ -3668,6 +3678,8 @@ get_out:
 		{
 			// if we already have this piece, just ignore this
 			if (have_piece(block.piece_index)) return;
+			if (get_download_queue_size() >= max_downloading_pieces)
+				return;
 
 #ifdef TORRENT_EXPENSIVE_INVARIANT_CHECKS
 			INVARIANT_CHECK;
